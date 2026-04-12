@@ -126,6 +126,11 @@ This rule exists to prevent agents from stopping at the first merely-working ans
 - Do not reintroduce panel toggling, hotkey-only UI, disabled-state management, or custom tooltip DOM unless the task explicitly requires that behavior.
 - Prefer standard browser facilities such as the native `title` tooltip when they are sufficient for the current scope.
 
+### String literal rule
+
+Inline string literals are discouraged.
+By default, strings should be promoted to named constants unless they are trivial, one-off, purely local, and not part of any contract.
+
 ### Treat upstream patching as exceptional
 
 - Prefer official ComfyUI / frontend extension points when they exist.

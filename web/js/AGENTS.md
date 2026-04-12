@@ -23,6 +23,7 @@ This directory holds the active frontend implementation for the align toolbar cu
 - avoid long-lived caching of live selection state
 - keep action-bar integration narrow and focused on the current built-in control row
 - if a change depends on upstream DOM structure or LiteGraph internals, update `docs/features/align_toolbar.md` and `docs/COMPATIBILITY.md` in the same commit
+- inline string literals are discouraged; by default, strings should be promoted to named constants unless they are trivial, one-off, purely local, and not part of any contract
 
 ## Important current files
 
