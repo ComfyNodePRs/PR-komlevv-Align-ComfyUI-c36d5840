@@ -20,7 +20,17 @@ const BUTTON_CLASS =
 
 const LGRAPH_GROUP_TYPE_NAME = "LGraphGroup";
 const REROUTE_TYPE_NAME = "Reroute";
+const FUNCTION_TYPE = "function";
 const BOOTSTRAP_RETRY_LIMIT = 60;
+
+const ACTION_HANDLERS = {
+  [ACTION_IDS.HORIZONTAL_ALIGN_LEFT]: alignLeft,
+  [ACTION_IDS.HORIZONTAL_ALIGN_CENTER]: alignHorizontalCenter,
+  [ACTION_IDS.HORIZONTAL_ALIGN_RIGHT]: alignRight,
+  [ACTION_IDS.VERTICAL_ALIGN_TOP]: alignTop,
+  [ACTION_IDS.VERTICAL_ALIGN_CENTER]: alignVerticalCenter,
+  [ACTION_IDS.VERTICAL_ALIGN_BOTTOM]: alignBottom,
+};
 
 const state = {
   toolbarEl: null,
@@ -288,17 +298,20 @@ function moveItemBy(item, dx, dy) {
     return;
   }
 
-  if (isGroup(item) && typeof item?.move === "function") {
+  const hasMoveMethod = typeof item?.move === FUNCTION_TYPE;
+  const hasSetPosMethod = typeof item?.setPos === FUNCTION_TYPE;
+
+  if (isGroup(item) && hasMoveMethod) {
     item.move(dx, dy);
     return;
   }
 
-  if (!isReroute(item) && typeof item?.setPos === "function" && item?.pos) {
+  if (!isReroute(item) && hasSetPosMethod && item?.pos) {
     item.setPos(item.pos[0] + dx, item.pos[1] + dy);
     return;
   }
 
-  if (typeof item?.move === "function") {
+  if (hasMoveMethod) {
     item.move(dx, dy);
     return;
   }
@@ -401,15 +414,6 @@ function alignBottom(items) {
     moveItemBy(item, 0, bounds.bottom - rect.bottom);
   }
 }
-
-const ACTION_HANDLERS = {
-  [ACTION_IDS.HORIZONTAL_ALIGN_LEFT]: alignLeft,
-  [ACTION_IDS.HORIZONTAL_ALIGN_CENTER]: alignHorizontalCenter,
-  [ACTION_IDS.HORIZONTAL_ALIGN_RIGHT]: alignRight,
-  [ACTION_IDS.VERTICAL_ALIGN_TOP]: alignTop,
-  [ACTION_IDS.VERTICAL_ALIGN_CENTER]: alignVerticalCenter,
-  [ACTION_IDS.VERTICAL_ALIGN_BOTTOM]: alignBottom,
-};
 
 function executeOperation(actionId, items) {
   const handler = ACTION_HANDLERS[actionId];
