@@ -31,6 +31,7 @@ At minimum, re-read the relevant upstream frontend implementation before changin
 
 Important touchpoints include:
 
+- `src/components/TopMenuSection.vue`
 - `src/components/actionbar/ComfyActionbar.vue`
 - `src/components/ui/button/Button.vue`
 - `src/components/ui/button/button.variants.ts`
@@ -44,11 +45,13 @@ Important touchpoints include:
 
 Anything depending on:
 
-- the action bar DOM structure
-- the queue-overlay button test id
-- the order of controls in the built-in action bar
+- the `legacy-topbar-container` mount point in the top menu
+- the surrounding `actionbar-container` structure
+- the order of controls in the built-in action bar area
 
 is version-sensitive.
+
+Anything that mounts inside the Vue-managed child list of `ComfyActionbar` should be treated as fragile.
 
 ### Selection and item resolution
 

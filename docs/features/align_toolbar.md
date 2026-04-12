@@ -56,12 +56,15 @@ The current design intentionally does not:
 - align operations work on mixed selections of nodes, groups, and reroute dots
 - center-distribute operations keep the first and last items in sorted axis order fixed and distribute the centers of the intermediate items evenly between them
 - center-distribute operations are a no-op when fewer than three items are selected
+- the toolbar mounts through the upstream `legacy-topbar-container` expansion slot rather than into the Vue-managed child list inside `ComfyActionbar`
+- the toolbar uses its own wrapper inside `legacy-topbar-container` so it satisfies the upstream visibility rule for legacy topbar content
 
 ## Upstream-sensitive touchpoints
 
 This feature is currently sensitive to:
 
-- the action bar DOM structure and selector used to find the queue overlay button
+- the `legacy-topbar-container` mount point in `TopMenuSection.vue`
+- the surrounding `actionbar-container` structure used for observation and layout
 - current LiteGraph selection containers (`selectedItems`, `selected_nodes`, `selected_group`)
 - current geometry properties (`boundingRect`, `_bounding`, `bounding`, `pos`, `size`)
 - current movement methods (`move`, `setPos`)
@@ -71,6 +74,7 @@ This feature is currently sensitive to:
 - Do not reintroduce a more complex panel implementation unless the task explicitly requires it.
 - Do not replace native `title` tooltips with a custom tooltip system casually.
 - Do not move the current flat asset files back into a feature subfolder without a repository-level reason.
+- Do not mount back into the Vue-managed child list inside `ComfyActionbar` unless the upstream integration model changes.
 - Do not broaden DOM observation or long-lived selection caching without clear need.
 
 ## Regression surface
@@ -84,3 +88,4 @@ Re-check this subsystem when changing:
 - tooltip behavior
 - the contract exported by `align_actions.js`
 - center distribution behavior for mixed-size items
+- the upstream legacy topbar mount contract

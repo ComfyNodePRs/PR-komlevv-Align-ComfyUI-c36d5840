@@ -3,17 +3,15 @@ import { ACTION_IDS, ALIGN_ACTIONS } from "./align_actions.js";
 
 const EXTENSION_NAME = "komlevv.align";
 const TOOLBAR_ID = "komlevv-align-toolbar";
+const TOOLBAR_WRAPPER_ID = "komlevv-align-toolbar-wrapper";
 const CSS_ID = "komlevv-align-panel-css";
 const CSS_URL = new URL("./align_panel.css", import.meta.url).href;
 
-const ACTIONBAR_SELECTOR = ".actionbar";
-const QUEUE_OVERLAY_TOGGLE_SELECTOR = '[data-testid="queue-overlay-toggle"]';
-const ACTIONBAR_ROW_SELECTOR =
-  `${ACTIONBAR_SELECTOR} ${QUEUE_OVERLAY_TOGGLE_SELECTOR}`;
-const ACTIONBAR_ROW_FALLBACK_SELECTOR =
-  `${ACTIONBAR_SELECTOR} .relative.flex.items-center.gap-2.select-none`;
+const ACTIONBAR_CONTAINER_SELECTOR = ".actionbar-container";
+const LEGACY_TOPBAR_CONTAINER_SELECTOR = '[data-testid="legacy-topbar-container"]';
 const LITEGRAPH_CANVAS_SELECTOR = ".litegraph.litegraph-canvas";
 
+const TOOLBAR_WRAPPER_CLASS = "flex items-center shrink-0";
 const TOOLBAR_CLASS = "komlevv-align-toolbar flex items-center gap-2";
 const BUTTON_CLASS =
   "komlevv-align-button relative inline-flex items-center justify-center cursor-pointer touch-manipulation whitespace-nowrap appearance-none border-none rounded-md text-secondary-foreground bg-secondary-background hover:bg-secondary-background-hover transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring size-8";
@@ -36,6 +34,7 @@ const ACTION_HANDLERS = {
 
 const state = {
   toolbarEl: null,
+  toolbarWrapperEl: null,
   observer: null,
   observerTarget: null,
   mountScheduled: false,
@@ -54,23 +53,22 @@ function ensureStylesheet() {
   document.head.appendChild(link);
 }
 
-function getActionbarRow() {
-  const queueButton = document.querySelector(ACTIONBAR_ROW_SELECTOR);
-  if (queueButton?.parentElement instanceof HTMLElement) {
-    return queueButton.parentElement;
-  }
-
-  const fallback = document.querySelector(ACTIONBAR_ROW_FALLBACK_SELECTOR);
-  return fallback instanceof HTMLElement ? fallback : null;
+function getLegacyTopbarContainer() {
+  const container = document.querySelector(LEGACY_TOPBAR_CONTAINER_SELECTOR);
+  return container instanceof HTMLElement ? container : null;
 }
 
 function getObservationTarget() {
-  const row = getActionbarRow();
-  if (!row) {
+  const legacyContainer = getLegacyTopbarContainer();
+  if (!legacyContainer) {
     return null;
   }
 
-  return row.closest(ACTIONBAR_SELECTOR) ?? row;
+  return (
+    legacyContainer.closest(ACTIONBAR_CONTAINER_SELECTOR) ??
+    legacyContainer.parentElement ??
+    legacyContainer
+  );
 }
 
 function disconnectObserver() {
@@ -95,15 +93,19 @@ function ensureObserver() {
   disconnectObserver();
 
   const observer = new MutationObserver(() => {
-    const row = getActionbarRow();
+    const legacyContainer = getLegacyTopbarContainer();
     const toolbar = state.toolbarEl;
+    const toolbarWrapper = state.toolbarWrapperEl;
 
-    if (!row || !toolbar?.isConnected) {
+    if (!legacyContainer || !toolbarWrapper?.isConnected || !toolbar?.isConnected) {
       scheduleMount();
       return;
     }
 
-    if (toolbar.parentElement !== row || row.firstChild !== toolbar) {
+    if (
+      toolbarWrapper.parentElement !== legacyContainer ||
+      toolbar.parentElement !== toolbarWrapper
+    ) {
       scheduleMount();
     }
   });
@@ -151,16 +153,35 @@ function ensureToolbar() {
   return toolbar;
 }
 
+function ensureToolbarWrapper() {
+  if (state.toolbarWrapperEl?.isConnected) {
+    return state.toolbarWrapperEl;
+  }
+
+  const toolbarWrapper = document.createElement("div");
+  toolbarWrapper.id = TOOLBAR_WRAPPER_ID;
+  toolbarWrapper.className = TOOLBAR_WRAPPER_CLASS;
+
+  state.toolbarWrapperEl = toolbarWrapper;
+  return toolbarWrapper;
+}
+
 function mountToolbar() {
-  const row = getActionbarRow();
-  if (!row) {
+  const legacyContainer = getLegacyTopbarContainer();
+  if (!legacyContainer) {
     ensureObserver();
     return false;
   }
 
   const toolbar = ensureToolbar();
-  if (toolbar.parentElement !== row || row.firstChild !== toolbar) {
-    row.insertBefore(toolbar, row.firstChild);
+  const toolbarWrapper = ensureToolbarWrapper();
+
+  if (toolbar.parentElement !== toolbarWrapper) {
+    toolbarWrapper.appendChild(toolbar);
+  }
+
+  if (toolbarWrapper.parentElement !== legacyContainer) {
+    legacyContainer.insertBefore(toolbarWrapper, legacyContainer.firstChild);
   }
 
   state.bootstrapRetries = 0;
