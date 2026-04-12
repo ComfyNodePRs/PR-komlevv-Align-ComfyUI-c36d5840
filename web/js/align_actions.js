@@ -2,10 +2,10 @@ export const ACTION_IDS = Object.freeze({
   HORIZONTAL_ALIGN_LEFT: "horizontal-align-left",
   HORIZONTAL_ALIGN_CENTER: "horizontal-align-center",
   HORIZONTAL_ALIGN_RIGHT: "horizontal-align-right",
-  HORIZONTAL_DISTRIBUTE_CENTER: "horizontal-distribute-center",
   VERTICAL_ALIGN_TOP: "vertical-align-top",
   VERTICAL_ALIGN_CENTER: "vertical-align-center",
   VERTICAL_ALIGN_BOTTOM: "vertical-align-bottom",
+  HORIZONTAL_DISTRIBUTE_CENTER: "horizontal-distribute-center",
   VERTICAL_DISTRIBUTE_CENTER: "vertical-distribute-center",
 });
 
