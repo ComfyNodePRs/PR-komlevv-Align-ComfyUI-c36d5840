@@ -1,0 +1,11 @@
+.komlevv-align-toolbar {
+  flex: 0 0 auto;
+}
+
+.komlevv-align-button svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  display: block;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}

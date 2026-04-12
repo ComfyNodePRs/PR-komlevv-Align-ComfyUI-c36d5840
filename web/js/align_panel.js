@@ -1,0 +1,493 @@
+import { app } from "../../scripts/app.js";
+import { ALIGN_ACTIONS } from "./align_icons.js";
+
+const EXTENSION_NAME = "komlevv.align";
+const TOOLBAR_ID = "komlevv-align-toolbar";
+const CSS_ID = "komlevv-align-panel-css";
+const CSS_URL = new URL("./align_panel.css", import.meta.url).href;
+
+const ACTIONBAR_ROW_SELECTOR =
+  '.actionbar [data-testid="queue-overlay-toggle"]';
+const BOOTSTRAP_RETRY_LIMIT = 60;
+
+const BUTTON_CLASS =
+  "komlevv-align-button relative inline-flex items-center justify-center cursor-pointer touch-manipulation whitespace-nowrap appearance-none border-none rounded-md text-secondary-foreground bg-secondary-background hover:bg-secondary-background-hover transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring size-8";
+
+const state = {
+  toolbarEl: null,
+  observer: null,
+  observerTarget: null,
+  mountScheduled: false,
+  bootstrapRetries: 0,
+};
+
+function ensureStylesheet() {
+  if (document.getElementById(CSS_ID)) {
+    return;
+  }
+
+  const link = document.createElement("link");
+  link.id = CSS_ID;
+  link.rel = "stylesheet";
+  link.href = CSS_URL;
+  document.head.appendChild(link);
+}
+
+function getActionbarRow() {
+  const queueButton = document.querySelector(ACTIONBAR_ROW_SELECTOR);
+  if (queueButton?.parentElement instanceof HTMLElement) {
+    return queueButton.parentElement;
+  }
+
+  const fallback = document.querySelector(
+    ".actionbar .relative.flex.items-center.gap-2.select-none",
+  );
+  return fallback instanceof HTMLElement ? fallback : null;
+}
+
+function getObservationTarget() {
+  const row = getActionbarRow();
+  if (!row) {
+    return null;
+  }
+
+  return row.closest(".actionbar") ?? row;
+}
+
+function disconnectObserver() {
+  if (state.observer) {
+    state.observer.disconnect();
+    state.observer = null;
+  }
+  state.observerTarget = null;
+}
+
+function ensureObserver() {
+  const target = getObservationTarget();
+  if (!target) {
+    disconnectObserver();
+    return;
+  }
+
+  if (state.observer && state.observerTarget === target) {
+    return;
+  }
+
+  disconnectObserver();
+
+  const observer = new MutationObserver(() => {
+    const row = getActionbarRow();
+    const toolbar = state.toolbarEl;
+
+    if (!row || !toolbar?.isConnected) {
+      scheduleMount();
+      return;
+    }
+
+    if (toolbar.parentElement !== row || row.firstChild !== toolbar) {
+      scheduleMount();
+    }
+  });
+
+  observer.observe(target, {
+    childList: true,
+    subtree: true,
+  });
+
+  state.observer = observer;
+  state.observerTarget = target;
+}
+
+function createButton(action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = BUTTON_CLASS;
+  button.dataset.actionId = action.id;
+  button.setAttribute("aria-label", action.label);
+  button.title = action.label;
+  button.innerHTML = action.icon;
+
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    executeAction(action.id);
+  });
+
+  return button;
+}
+
+function ensureToolbar() {
+  if (state.toolbarEl?.isConnected) {
+    return state.toolbarEl;
+  }
+
+  const toolbar = document.createElement("div");
+  toolbar.id = TOOLBAR_ID;
+  toolbar.className = "komlevv-align-toolbar flex items-center gap-2";
+
+  for (const action of ALIGN_ACTIONS) {
+    toolbar.appendChild(createButton(action));
+  }
+
+  state.toolbarEl = toolbar;
+  return toolbar;
+}
+
+function mountToolbar() {
+  const row = getActionbarRow();
+  if (!row) {
+    ensureObserver();
+    return false;
+  }
+
+  const toolbar = ensureToolbar();
+  if (toolbar.parentElement !== row || row.firstChild !== toolbar) {
+    row.insertBefore(toolbar, row.firstChild);
+  }
+
+  state.bootstrapRetries = 0;
+  ensureObserver();
+  return true;
+}
+
+function getCanvasContext() {
+  const activeCanvas = window.LiteGraph?.LGraphCanvas?.active_canvas;
+  if (activeCanvas?.graph) {
+    return activeCanvas;
+  }
+
+  if (app?.canvas?.graph) {
+    return app.canvas;
+  }
+
+  const canvasEl = document.querySelector(".litegraph.litegraph-canvas");
+  if (canvasEl?.lgraphcanvas?.graph) {
+    return canvasEl.lgraphcanvas;
+  }
+
+  return null;
+}
+
+function isPinned(item) {
+  return Boolean(item?.flags?.pinned || item?.pinned);
+}
+
+function isGroup(item) {
+  return (
+    item &&
+    (item.constructor?.name === "LGraphGroup" || item._children instanceof Set)
+  );
+}
+
+function isReroute(item) {
+  return item && item.constructor?.name === "Reroute";
+}
+
+function getChildren(item) {
+  if (item?.children instanceof Set) {
+    return Array.from(item.children);
+  }
+  if (item?._children instanceof Set) {
+    return Array.from(item._children);
+  }
+  return [];
+}
+
+function getSelectedItems(canvas) {
+  if (!canvas) {
+    return [];
+  }
+
+  let items = [];
+
+  if (canvas.selectedItems instanceof Set && canvas.selectedItems.size > 0) {
+    items = Array.from(canvas.selectedItems);
+  } else {
+    const legacyNodes =
+      canvas.selected_nodes && typeof canvas.selected_nodes === "object"
+        ? Object.values(canvas.selected_nodes)
+        : [];
+    items = legacyNodes;
+    if (canvas.selected_group) {
+      items.push(canvas.selected_group);
+    }
+  }
+
+  const selectedGroups = items.filter(isGroup);
+  if (selectedGroups.length === 0) {
+    return items;
+  }
+
+  const descendants = new Set();
+  const visitGroup = (group) => {
+    for (const child of getChildren(group)) {
+      descendants.add(child);
+      if (isGroup(child)) {
+        visitGroup(child);
+      }
+    }
+  };
+
+  for (const group of selectedGroups) {
+    visitGroup(group);
+  }
+
+  return items.filter((item) => !descendants.has(item));
+}
+
+function getRect(item) {
+  const rect = item?.boundingRect ?? item?._bounding ?? item?.bounding;
+  if (rect && rect.length >= 4) {
+    const left = Number(rect[0]) || 0;
+    const top = Number(rect[1]) || 0;
+    const width = Number(rect[2]) || 0;
+    const height = Number(rect[3]) || 0;
+    return {
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      centerX: left + width / 2,
+      centerY: top + height / 2,
+    };
+  }
+
+  const pos = item?.pos;
+  const size = item?.size;
+  if (pos && size) {
+    const left = Number(pos[0]) || 0;
+    const top = Number(pos[1]) || 0;
+    const width = Number(size[0]) || 0;
+    const height = Number(size[1]) || 0;
+    return {
+      left,
+      top,
+      width,
+      height,
+      right: left + width,
+      bottom: top + height,
+      centerX: left + width / 2,
+      centerY: top + height / 2,
+    };
+  }
+
+  return null;
+}
+
+function moveItemBy(item, dx, dy) {
+  if (!(dx || dy)) {
+    return;
+  }
+
+  if (isGroup(item) && typeof item?.move === "function") {
+    item.move(dx, dy);
+    return;
+  }
+
+  if (!isReroute(item) && typeof item?.setPos === "function" && item?.pos) {
+    item.setPos(item.pos[0] + dx, item.pos[1] + dy);
+    return;
+  }
+
+  if (typeof item?.move === "function") {
+    item.move(dx, dy);
+    return;
+  }
+
+  if (item?.pos) {
+    item.pos[0] += dx;
+    item.pos[1] += dy;
+  }
+}
+
+function getSelectionBounds(items) {
+  const rects = items.map(getRect).filter(Boolean);
+  if (rects.length === 0) {
+    return null;
+  }
+
+  const left = Math.min(...rects.map((rect) => rect.left));
+  const right = Math.max(...rects.map((rect) => rect.right));
+  const top = Math.min(...rects.map((rect) => rect.top));
+  const bottom = Math.max(...rects.map((rect) => rect.bottom));
+
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    centerX: (left + right) / 2,
+    centerY: (top + bottom) / 2,
+  };
+}
+
+function alignLeft(items) {
+  const bounds = getSelectionBounds(items);
+  if (!bounds) {
+    return;
+  }
+
+  for (const item of items) {
+    const rect = getRect(item);
+    moveItemBy(item, bounds.left - rect.left, 0);
+  }
+}
+
+function alignHorizontalCenter(items) {
+  const bounds = getSelectionBounds(items);
+  if (!bounds) {
+    return;
+  }
+
+  for (const item of items) {
+    const rect = getRect(item);
+    moveItemBy(item, bounds.centerX - rect.centerX, 0);
+  }
+}
+
+function alignRight(items) {
+  const bounds = getSelectionBounds(items);
+  if (!bounds) {
+    return;
+  }
+
+  for (const item of items) {
+    const rect = getRect(item);
+    moveItemBy(item, bounds.right - rect.right, 0);
+  }
+}
+
+function alignTop(items) {
+  const bounds = getSelectionBounds(items);
+  if (!bounds) {
+    return;
+  }
+
+  for (const item of items) {
+    const rect = getRect(item);
+    moveItemBy(item, 0, bounds.top - rect.top);
+  }
+}
+
+function alignVerticalCenter(items) {
+  const bounds = getSelectionBounds(items);
+  if (!bounds) {
+    return;
+  }
+
+  for (const item of items) {
+    const rect = getRect(item);
+    moveItemBy(item, 0, bounds.centerY - rect.centerY);
+  }
+}
+
+function alignBottom(items) {
+  const bounds = getSelectionBounds(items);
+  if (!bounds) {
+    return;
+  }
+
+  for (const item of items) {
+    const rect = getRect(item);
+    moveItemBy(item, 0, bounds.bottom - rect.bottom);
+  }
+}
+
+function executeOperation(actionId, items) {
+  switch (actionId) {
+    case "horizontal-align-left":
+      alignLeft(items);
+      return true;
+    case "horizontal-align-center":
+      alignHorizontalCenter(items);
+      return true;
+    case "horizontal-align-right":
+      alignRight(items);
+      return true;
+    case "vertical-align-top":
+      alignTop(items);
+      return true;
+    case "vertical-align-center":
+      alignVerticalCenter(items);
+      return true;
+    case "vertical-align-bottom":
+      alignBottom(items);
+      return true;
+    default:
+      return false;
+  }
+}
+
+function refreshCanvas(canvas) {
+  try {
+    canvas?.setDirty?.(true, true);
+  } catch {
+  }
+
+  try {
+    canvas?.graph?.change?.();
+  } catch {
+  }
+}
+
+function executeAction(actionId) {
+  const canvas = getCanvasContext();
+  if (!canvas) {
+    return;
+  }
+
+  const selectedItems = getSelectedItems(canvas)
+    .filter((item) => item && getRect(item))
+    .filter((item) => !isPinned(item) || isReroute(item));
+
+  if (selectedItems.length < 2) {
+    return;
+  }
+
+  const success = executeOperation(actionId, selectedItems);
+  if (!success) {
+    return;
+  }
+
+  refreshCanvas(canvas);
+}
+
+function scheduleMount() {
+  if (state.mountScheduled) {
+    return;
+  }
+
+  state.mountScheduled = true;
+  requestAnimationFrame(() => {
+    state.mountScheduled = false;
+
+    const mounted = mountToolbar();
+    if (!mounted && state.bootstrapRetries < BOOTSTRAP_RETRY_LIMIT) {
+      state.bootstrapRetries += 1;
+      scheduleMount();
+    }
+  });
+}
+
+function installGlobalListeners() {
+  window.addEventListener("resize", () => {
+    ensureObserver();
+    scheduleMount();
+  });
+}
+
+if (!window.__komlevvAlignExtensionInstalled) {
+  window.__komlevvAlignExtensionInstalled = true;
+
+  app.registerExtension({
+    name: EXTENSION_NAME,
+    async setup() {
+      ensureStylesheet();
+      mountToolbar();
+      installGlobalListeners();
+      ensureObserver();
+      scheduleMount();
+    },
+  });
+}

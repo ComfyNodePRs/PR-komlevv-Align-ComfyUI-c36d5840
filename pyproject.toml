@@ -1,0 +1,13 @@
+[project]
+name = "komlevv-Align-ComfyUI"
+description = "Node alignment panel for ComfyUI with reroute dot support and no color widget features."
+version = "0.1.0"
+license = { text = "MIT" }
+
+[project.urls]
+Repository = "https://github.com/komlevv/komlevv-Align-ComfyUI"
+
+[tool.comfy]
+PublisherId = "komlevv"
+DisplayName = "komlevv Align ComfyUI"
+Icon = ""
