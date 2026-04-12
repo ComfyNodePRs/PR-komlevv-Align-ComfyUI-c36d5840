@@ -33,6 +33,13 @@ The current design intentionally does not:
 - use custom tooltip DOM or theme-specific tooltip components
 - use a `web/js/align/` subfolder
 
+## Current local code organization
+
+- frontend DOM selectors and other frontend-sensitive anchors are centralized at the top of `align_panel.js`
+- upstream type-name checks such as `LGraphGroup` and `Reroute` are centralized as constants
+- action ids are centralized in the exported `ACTION_IDS` map in `align_actions.js`
+- `ALIGN_ACTIONS` is built from `ACTION_IDS` so action ids are not duplicated across files
+
 ## Upstream-sensitive touchpoints
 
 This feature is currently sensitive to:

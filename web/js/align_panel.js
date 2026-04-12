@@ -1,17 +1,26 @@
 import { app } from "../../scripts/app.js";
-import { ALIGN_ACTIONS } from "./align_actions.js";
+import { ACTION_IDS, ALIGN_ACTIONS } from "./align_actions.js";
 
 const EXTENSION_NAME = "komlevv.align";
 const TOOLBAR_ID = "komlevv-align-toolbar";
 const CSS_ID = "komlevv-align-panel-css";
 const CSS_URL = new URL("./align_panel.css", import.meta.url).href;
 
+const ACTIONBAR_SELECTOR = ".actionbar";
+const QUEUE_OVERLAY_TOGGLE_SELECTOR = '[data-testid="queue-overlay-toggle"]';
 const ACTIONBAR_ROW_SELECTOR =
-  '.actionbar [data-testid="queue-overlay-toggle"]';
-const BOOTSTRAP_RETRY_LIMIT = 60;
+  `${ACTIONBAR_SELECTOR} ${QUEUE_OVERLAY_TOGGLE_SELECTOR}`;
+const ACTIONBAR_ROW_FALLBACK_SELECTOR =
+  `${ACTIONBAR_SELECTOR} .relative.flex.items-center.gap-2.select-none`;
+const LITEGRAPH_CANVAS_SELECTOR = ".litegraph.litegraph-canvas";
 
+const TOOLBAR_CLASS = "komlevv-align-toolbar flex items-center gap-2";
 const BUTTON_CLASS =
   "komlevv-align-button relative inline-flex items-center justify-center cursor-pointer touch-manipulation whitespace-nowrap appearance-none border-none rounded-md text-secondary-foreground bg-secondary-background hover:bg-secondary-background-hover transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring size-8";
+
+const LGRAPH_GROUP_TYPE_NAME = "LGraphGroup";
+const REROUTE_TYPE_NAME = "Reroute";
+const BOOTSTRAP_RETRY_LIMIT = 60;
 
 const state = {
   toolbarEl: null,
@@ -39,9 +48,7 @@ function getActionbarRow() {
     return queueButton.parentElement;
   }
 
-  const fallback = document.querySelector(
-    ".actionbar .relative.flex.items-center.gap-2.select-none",
-  );
+  const fallback = document.querySelector(ACTIONBAR_ROW_FALLBACK_SELECTOR);
   return fallback instanceof HTMLElement ? fallback : null;
 }
 
@@ -51,7 +58,7 @@ function getObservationTarget() {
     return null;
   }
 
-  return row.closest(".actionbar") ?? row;
+  return row.closest(ACTIONBAR_SELECTOR) ?? row;
 }
 
 function disconnectObserver() {
@@ -122,7 +129,7 @@ function ensureToolbar() {
 
   const toolbar = document.createElement("div");
   toolbar.id = TOOLBAR_ID;
-  toolbar.className = "komlevv-align-toolbar flex items-center gap-2";
+  toolbar.className = TOOLBAR_CLASS;
 
   for (const action of ALIGN_ACTIONS) {
     toolbar.appendChild(createButton(action));
@@ -159,7 +166,7 @@ function getCanvasContext() {
     return app.canvas;
   }
 
-  const canvasEl = document.querySelector(".litegraph.litegraph-canvas");
+  const canvasEl = document.querySelector(LITEGRAPH_CANVAS_SELECTOR);
   if (canvasEl?.lgraphcanvas?.graph) {
     return canvasEl.lgraphcanvas;
   }
@@ -174,12 +181,13 @@ function isPinned(item) {
 function isGroup(item) {
   return (
     item &&
-    (item.constructor?.name === "LGraphGroup" || item._children instanceof Set)
+    (item.constructor?.name === LGRAPH_GROUP_TYPE_NAME ||
+      item._children instanceof Set)
   );
 }
 
 function isReroute(item) {
-  return item && item.constructor?.name === "Reroute";
+  return item && item.constructor?.name === REROUTE_TYPE_NAME;
 }
 
 function getChildren(item) {
@@ -394,29 +402,23 @@ function alignBottom(items) {
   }
 }
 
+const ACTION_HANDLERS = {
+  [ACTION_IDS.HORIZONTAL_ALIGN_LEFT]: alignLeft,
+  [ACTION_IDS.HORIZONTAL_ALIGN_CENTER]: alignHorizontalCenter,
+  [ACTION_IDS.HORIZONTAL_ALIGN_RIGHT]: alignRight,
+  [ACTION_IDS.VERTICAL_ALIGN_TOP]: alignTop,
+  [ACTION_IDS.VERTICAL_ALIGN_CENTER]: alignVerticalCenter,
+  [ACTION_IDS.VERTICAL_ALIGN_BOTTOM]: alignBottom,
+};
+
 function executeOperation(actionId, items) {
-  switch (actionId) {
-    case "horizontal-align-left":
-      alignLeft(items);
-      return true;
-    case "horizontal-align-center":
-      alignHorizontalCenter(items);
-      return true;
-    case "horizontal-align-right":
-      alignRight(items);
-      return true;
-    case "vertical-align-top":
-      alignTop(items);
-      return true;
-    case "vertical-align-center":
-      alignVerticalCenter(items);
-      return true;
-    case "vertical-align-bottom":
-      alignBottom(items);
-      return true;
-    default:
-      return false;
+  const handler = ACTION_HANDLERS[actionId];
+  if (!handler) {
+    return false;
   }
+
+  handler(items);
+  return true;
 }
 
 function refreshCanvas(canvas) {
