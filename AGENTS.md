@@ -118,7 +118,7 @@ This rule exists to prevent agents from stopping at the first merely-working ans
 
 - The active frontend files live directly under `web/js/`.
 - Do not reintroduce a feature-specific `web/js/align/` subfolder for the current toolbar assets unless there is a strong repository-level reason and the architecture docs are updated in the same change.
-- Keep the current flat asset layout coherent: `align_panel.js`, `align_icons.js`, and `align_panel.css` in the same directory.
+- Keep the current flat asset layout coherent: `align_panel.js`, `align_actions.js`, and `align_panel.css` in the same directory.
 
 ### Keep the toolbar integration minimal
 

@@ -22,7 +22,7 @@ Current high-level layout:
 - `__init__.py` — ComfyUI custom node package entrypoint and `WEB_DIRECTORY` export
 - `pyproject.toml` — package metadata
 - `web/js/align_panel.js` — main frontend extension module
-- `web/js/align_icons.js` — toolbar action registry and SVG icons
+- `web/js/align_actions.js` — toolbar action registry and SVG icons
 - `web/js/align_panel.css` — toolbar-specific CSS loaded from JS
 - `docs/` — multi-file agent context system
 - `README.md` and `preview.png` — human-facing overview and preview asset
@@ -40,7 +40,7 @@ The active frontend subsystem is the align toolbar.
 Keep these responsibilities distinct but adjacent:
 
 - toolbar mounting and action dispatch in `align_panel.js`
-- icon definitions in `align_icons.js`
+- action metadata and icon definitions in `align_actions.js`
 - style rules in `align_panel.css`
 
 Do not merge SVG data into unrelated docs or Python files.

@@ -2,7 +2,7 @@
 
 - Status: stable
 - Scope: persistent action bar alignment controls, selection handling, and current behavioral constraints
-- Applies to: `web/js/align_panel.js`, `web/js/align_icons.js`, `web/js/align_panel.css`
+- Applies to: `web/js/align_panel.js`, `web/js/align_actions.js`, `web/js/align_panel.css`
 - Source of truth level: feature
 - Last verified commit: 9bb835c68f9a68ecccdbeae32bd41382a1eb3556
 - Update when: action set, toolbar behavior, tooltip policy, selection policy, or mounting strategy changes
@@ -58,3 +58,4 @@ Re-check this subsystem when changing:
 - geometry extraction logic
 - selection flattening for selected groups and descendants
 - tooltip behavior
+- the contract exported by `align_actions.js`

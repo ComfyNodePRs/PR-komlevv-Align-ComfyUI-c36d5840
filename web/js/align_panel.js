@@ -1,5 +1,5 @@
 import { app } from "../../scripts/app.js";
-import { ALIGN_ACTIONS } from "./align_icons.js";
+import { ALIGN_ACTIONS } from "./align_actions.js";
 
 const EXTENSION_NAME = "komlevv.align";
 const TOOLBAR_ID = "komlevv-align-toolbar";

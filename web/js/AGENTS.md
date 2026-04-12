@@ -27,5 +27,5 @@ This directory holds the active frontend implementation for the align toolbar cu
 ## Important current files
 
 - `align_panel.js` is the main frontend extension and action bar integration point
-- `align_icons.js` is the canonical source of the six toolbar actions and their SVG data
+- `align_actions.js` is the canonical source of the six toolbar actions and their associated SVG data
 - `align_panel.css` owns the minimal toolbar CSS and icon sizing rules
