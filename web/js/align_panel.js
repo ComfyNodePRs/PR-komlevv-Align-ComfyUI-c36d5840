@@ -21,6 +21,17 @@ const REROUTE_TYPE_NAME = "Reroute";
 const BOOTSTRAP_RETRY_LIMIT = 60;
 const MIN_DISTRIBUTION_ITEM_COUNT = 3;
 
+const DIAGNOSTIC_CODES = Object.freeze({
+  MOUNT_LEGACY_CONTAINER_MISSING: "MOUNT_LEGACY_CONTAINER_MISSING",
+  MOUNT_ACTIONBAR_CONTAINER_MISSING: "MOUNT_ACTIONBAR_CONTAINER_MISSING",
+  MOUNT_REINSERT_FAILED: "MOUNT_REINSERT_FAILED",
+  CANVAS_CONTEXT_UNAVAILABLE: "CANVAS_CONTEXT_UNAVAILABLE",
+  SELECTION_MODEL_UNSUPPORTED: "SELECTION_MODEL_UNSUPPORTED",
+  GEOMETRY_UNAVAILABLE: "GEOMETRY_UNAVAILABLE",
+  MOVEMENT_API_UNAVAILABLE: "MOVEMENT_API_UNAVAILABLE",
+  CANVAS_REFRESH_API_UNAVAILABLE: "CANVAS_REFRESH_API_UNAVAILABLE",
+});
+
 const ACTION_HANDLERS = {
   [ACTION_IDS.HORIZONTAL_ALIGN_LEFT]: alignLeft,
   [ACTION_IDS.HORIZONTAL_ALIGN_CENTER]: alignHorizontalCenter,
@@ -32,6 +43,8 @@ const ACTION_HANDLERS = {
   [ACTION_IDS.VERTICAL_DISTRIBUTE_CENTER]: distributeVerticalCenters,
 };
 
+const reportedDiagnostics = new Set();
+
 const state = {
   toolbarEl: null,
   toolbarWrapperEl: null,
@@ -40,6 +53,41 @@ const state = {
   mountScheduled: false,
   bootstrapRetries: 0,
 };
+
+function reportDiagnostic(code, details, level = "error") {
+  if (reportedDiagnostics.has(code)) {
+    return;
+  }
+
+  reportedDiagnostics.add(code);
+
+  const logger = level === "warn" ? console.warn : console.error;
+  logger(
+    `[${EXTENSION_NAME}][${code}] Upstream frontend assumptions may have changed.`,
+    details,
+  );
+}
+
+function describeObjectShape(value) {
+  if (!value || typeof value !== "object") {
+    return {
+      type: typeof value,
+    };
+  }
+
+  return {
+    constructorName: value.constructor?.name ?? null,
+    keys: Object.keys(value).slice(0, 25),
+  };
+}
+
+function shouldReportMissingMountTarget() {
+  return (
+    state.bootstrapRetries >= BOOTSTRAP_RETRY_LIMIT ||
+    Boolean(state.toolbarEl) ||
+    Boolean(state.toolbarWrapperEl)
+  );
+}
 
 function ensureStylesheet() {
   if (document.getElementById(CSS_ID)) {
@@ -64,11 +112,19 @@ function getObservationTarget() {
     return null;
   }
 
-  return (
-    legacyContainer.closest(ACTIONBAR_CONTAINER_SELECTOR) ??
-    legacyContainer.parentElement ??
-    legacyContainer
-  );
+  const actionbarContainer = legacyContainer.closest(ACTIONBAR_CONTAINER_SELECTOR);
+  if (!actionbarContainer) {
+    reportDiagnostic(
+      DIAGNOSTIC_CODES.MOUNT_ACTIONBAR_CONTAINER_MISSING,
+      {
+        legacyTopbarContainerSelector: LEGACY_TOPBAR_CONTAINER_SELECTOR,
+        actionbarContainerSelector: ACTIONBAR_CONTAINER_SELECTOR,
+      },
+      "warn",
+    );
+  }
+
+  return actionbarContainer ?? legacyContainer.parentElement ?? legacyContainer;
 }
 
 function disconnectObserver() {
@@ -169,6 +225,14 @@ function ensureToolbarWrapper() {
 function mountToolbar() {
   const legacyContainer = getLegacyTopbarContainer();
   if (!legacyContainer) {
+    if (shouldReportMissingMountTarget()) {
+      reportDiagnostic(DIAGNOSTIC_CODES.MOUNT_LEGACY_CONTAINER_MISSING, {
+        legacyTopbarContainerSelector: LEGACY_TOPBAR_CONTAINER_SELECTOR,
+        actionbarContainerSelector: ACTIONBAR_CONTAINER_SELECTOR,
+        bootstrapRetryLimit: BOOTSTRAP_RETRY_LIMIT,
+      });
+    }
+
     ensureObserver();
     return false;
   }
@@ -182,6 +246,22 @@ function mountToolbar() {
 
   if (toolbarWrapper.parentElement !== legacyContainer) {
     legacyContainer.insertBefore(toolbarWrapper, legacyContainer.firstChild);
+  }
+
+  if (
+    toolbar.parentElement !== toolbarWrapper ||
+    toolbarWrapper.parentElement !== legacyContainer
+  ) {
+    reportDiagnostic(DIAGNOSTIC_CODES.MOUNT_REINSERT_FAILED, {
+      legacyTopbarContainerSelector: LEGACY_TOPBAR_CONTAINER_SELECTOR,
+      toolbarId: TOOLBAR_ID,
+      toolbarWrapperId: TOOLBAR_WRAPPER_ID,
+      toolbarParentId: toolbar.parentElement?.id ?? null,
+      toolbarWrapperParentTestId:
+        toolbarWrapper.parentElement?.getAttribute("data-testid") ?? null,
+    });
+    ensureObserver();
+    return false;
   }
 
   state.bootstrapRetries = 0;
@@ -203,6 +283,12 @@ function getCanvasContext() {
   if (canvasEl?.lgraphcanvas?.graph) {
     return canvasEl.lgraphcanvas;
   }
+
+  reportDiagnostic(DIAGNOSTIC_CODES.CANVAS_CONTEXT_UNAVAILABLE, {
+    canvasSelector: LITEGRAPH_CANVAS_SELECTOR,
+    hasActiveCanvas: Boolean(window.LiteGraph?.LGraphCanvas?.active_canvas),
+    hasAppCanvas: Boolean(app?.canvas),
+  });
 
   return null;
 }
@@ -238,9 +324,30 @@ function getSelectedItems(canvas) {
     return [];
   }
 
+  const hasModernSelectionModel = canvas.selectedItems instanceof Set;
+  const hasLegacyNodesSelectionModel = Object.prototype.hasOwnProperty.call(
+    canvas,
+    "selected_nodes",
+  );
+  const hasLegacyGroupSelectionModel = Object.prototype.hasOwnProperty.call(
+    canvas,
+    "selected_group",
+  );
+
+  if (
+    !hasModernSelectionModel &&
+    !hasLegacyNodesSelectionModel &&
+    !hasLegacyGroupSelectionModel
+  ) {
+    reportDiagnostic(DIAGNOSTIC_CODES.SELECTION_MODEL_UNSUPPORTED, {
+      canvas: describeObjectShape(canvas),
+      supportedModels: ["selectedItems", "selected_nodes", "selected_group"],
+    });
+  }
+
   let items = [];
 
-  if (canvas.selectedItems instanceof Set && canvas.selectedItems.size > 0) {
+  if (hasModernSelectionModel && canvas.selectedItems.size > 0) {
     items = Array.from(canvas.selectedItems);
   } else {
     const legacyNodes =
@@ -313,6 +420,16 @@ function getRect(item) {
     };
   }
 
+  reportDiagnostic(DIAGNOSTIC_CODES.GEOMETRY_UNAVAILABLE, {
+    item: describeObjectShape(item),
+    supportedGeometryFields: [
+      "boundingRect",
+      "_bounding",
+      "bounding",
+      "pos+size",
+    ],
+  });
+
   return null;
 }
 
@@ -343,7 +460,13 @@ function moveItemBy(item, dx, dy) {
   if (item?.pos) {
     item.pos[0] += dx;
     item.pos[1] += dy;
+    return;
   }
+
+  reportDiagnostic(DIAGNOSTIC_CODES.MOVEMENT_API_UNAVAILABLE, {
+    item: describeObjectShape(item),
+    supportedMovementPaths: ["move()", "setPos() + pos", "pos mutation"],
+  });
 }
 
 function getSelectionBounds(items) {
@@ -493,6 +616,22 @@ function executeOperation(actionId, items) {
 }
 
 function refreshCanvas(canvas) {
+  const canSetDirty = typeof canvas?.setDirty === "function";
+  const canChangeGraph = typeof canvas?.graph?.change === "function";
+
+  if (!canSetDirty && !canChangeGraph) {
+    reportDiagnostic(
+      DIAGNOSTIC_CODES.CANVAS_REFRESH_API_UNAVAILABLE,
+      {
+        canvas: describeObjectShape(canvas),
+        graph: describeObjectShape(canvas?.graph),
+        supportedRefreshPaths: ["canvas.setDirty()", "canvas.graph.change()"],
+      },
+      "warn",
+    );
+    return;
+  }
+
   try {
     canvas?.setDirty?.(true, true);
   } catch {
