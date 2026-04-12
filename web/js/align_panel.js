@@ -20,7 +20,6 @@ const BUTTON_CLASS =
 
 const LGRAPH_GROUP_TYPE_NAME = "LGraphGroup";
 const REROUTE_TYPE_NAME = "Reroute";
-const FUNCTION_TYPE = "function";
 const BOOTSTRAP_RETRY_LIMIT = 60;
 
 const ACTION_HANDLERS = {
@@ -298,6 +297,7 @@ function moveItemBy(item, dx, dy) {
     return;
   }
 
+  const FUNCTION_TYPE = "function";
   const hasMoveMethod = typeof item?.move === FUNCTION_TYPE;
   const hasSetPosMethod = typeof item?.setPos === FUNCTION_TYPE;
 
