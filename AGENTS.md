@@ -131,6 +131,29 @@ This rule exists to prevent agents from stopping at the first merely-working ans
 Inline string literals are discouraged.
 By default, strings should be promoted to named constants unless they are trivial, one-off, purely local, and not part of any contract.
 
+### Pre-commit file integrity rule
+
+Before committing, verify that every touched file is intact and not accidentally corrupted, truncated, empty, re-encoded, or otherwise distorted.
+
+This applies especially to:
+
+- binary files
+- images
+- generated assets
+- embedded or base64 content
+- copied upstream files
+- files edited through connectors or patch-based workflows
+
+At minimum, agents must check that:
+
+- the file is still the expected type and opens normally
+- the content was not unintentionally shortened, mangled, or replaced
+- binary and media files were not corrupted during upload, encoding, or commit preparation
+- text files do not contain accidental truncation, broken escaping, or partial paste artifacts
+- the committed file matches the intended source, not an intermediate or damaged buffer
+
+If there is any integrity doubt, do not commit the file as-is. Re-read the file, verify it against the source, and only then commit.
+
 ### Treat upstream patching as exceptional
 
 - Prefer official ComfyUI / frontend extension points when they exist.
