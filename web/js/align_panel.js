@@ -21,14 +21,17 @@ const BUTTON_CLASS =
 const LGRAPH_GROUP_TYPE_NAME = "LGraphGroup";
 const REROUTE_TYPE_NAME = "Reroute";
 const BOOTSTRAP_RETRY_LIMIT = 60;
+const MIN_DISTRIBUTION_ITEM_COUNT = 3;
 
 const ACTION_HANDLERS = {
   [ACTION_IDS.HORIZONTAL_ALIGN_LEFT]: alignLeft,
   [ACTION_IDS.HORIZONTAL_ALIGN_CENTER]: alignHorizontalCenter,
   [ACTION_IDS.HORIZONTAL_ALIGN_RIGHT]: alignRight,
+  [ACTION_IDS.HORIZONTAL_DISTRIBUTE_CENTER]: distributeHorizontalCenters,
   [ACTION_IDS.VERTICAL_ALIGN_TOP]: alignTop,
   [ACTION_IDS.VERTICAL_ALIGN_CENTER]: alignVerticalCenter,
   [ACTION_IDS.VERTICAL_ALIGN_BOTTOM]: alignBottom,
+  [ACTION_IDS.VERTICAL_DISTRIBUTE_CENTER]: distributeVerticalCenters,
 };
 
 const state = {
@@ -343,6 +346,41 @@ function getSelectionBounds(items) {
   };
 }
 
+function getSortedCenterSnapshots(items, axis) {
+  return items
+    .map((item) => {
+      const rect = getRect(item);
+      return {
+        item,
+        rect,
+        center: axis === "x" ? rect.centerX : rect.centerY,
+      };
+    })
+    .sort((a, b) => a.center - b.center);
+}
+
+function distributeCenters(items, axis) {
+  if (items.length < MIN_DISTRIBUTION_ITEM_COUNT) {
+    return;
+  }
+
+  const snapshots = getSortedCenterSnapshots(items, axis);
+  const firstCenter = snapshots[0].center;
+  const lastCenter = snapshots[snapshots.length - 1].center;
+  const step = (lastCenter - firstCenter) / (snapshots.length - 1);
+
+  for (let index = 1; index < snapshots.length - 1; index += 1) {
+    const snapshot = snapshots[index];
+    const targetCenter = firstCenter + step * index;
+
+    if (axis === "x") {
+      moveItemBy(snapshot.item, targetCenter - snapshot.rect.centerX, 0);
+    } else {
+      moveItemBy(snapshot.item, 0, targetCenter - snapshot.rect.centerY);
+    }
+  }
+}
+
 function alignLeft(items) {
   const bounds = getSelectionBounds(items);
   if (!bounds) {
@@ -379,6 +417,10 @@ function alignRight(items) {
   }
 }
 
+function distributeHorizontalCenters(items) {
+  distributeCenters(items, "x");
+}
+
 function alignTop(items) {
   const bounds = getSelectionBounds(items);
   if (!bounds) {
@@ -413,6 +455,10 @@ function alignBottom(items) {
     const rect = getRect(item);
     moveItemBy(item, 0, bounds.bottom - rect.bottom);
   }
+}
+
+function distributeVerticalCenters(items) {
+  distributeCenters(items, "y");
 }
 
 function executeOperation(actionId, items) {

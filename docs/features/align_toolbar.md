@@ -17,11 +17,22 @@ This subsystem owns the persistent alignment toolbar injected into the built-in 
 
 The current implementation provides:
 
-- six alignment actions
+- eight layout actions
 - persistent mounting into the built-in action bar, to the left of the standard controls
 - support for mixed selection of nodes, groups, and reroute dots
 - native browser tooltip text using the button `title` attribute
 - flat frontend asset layout under `web/js/`
+
+## Current action set
+
+- Horizontal Align Left
+- Horizontal Align Center
+- Horizontal Align Right
+- Horizontal Distribute Center
+- Vertical Align Top
+- Vertical Align Center
+- Vertical Align Bottom
+- Vertical Distribute Center
 
 ## Current important constraints
 
@@ -39,6 +50,12 @@ The current design intentionally does not:
 - upstream type-name checks such as `LGraphGroup` and `Reroute` are centralized as constants
 - action ids are centralized in the exported `ACTION_IDS` map in `align_actions.js`
 - `ALIGN_ACTIONS` is built from `ACTION_IDS` so action ids are not duplicated across files
+
+## Behavioral notes
+
+- align operations work on mixed selections of nodes, groups, and reroute dots
+- center-distribute operations keep the first and last items in sorted axis order fixed and distribute the centers of the intermediate items evenly between them
+- center-distribute operations are a no-op when fewer than three items are selected
 
 ## Upstream-sensitive touchpoints
 
@@ -66,3 +83,4 @@ Re-check this subsystem when changing:
 - selection flattening for selected groups and descendants
 - tooltip behavior
 - the contract exported by `align_actions.js`
+- center distribution behavior for mixed-size items
